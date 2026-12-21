@@ -19,7 +19,7 @@ Windows, macOS, Linux에서 동작합니다.
 | **Codex (ChatGPT)** | 5시간, 주간 | 이 컴퓨터의 Codex 앱 로그인을 그대로 사용합니다. 계정을 더 추가하면 chatgpt.com에 따로 로그인합니다. |
 | **Claude** | 5시간, 주간 (모델별 주간 포함) | 위젯 안에서 claude.ai에 한 번 로그인합니다. |
 | **Gemini** | 5시간, 주간 | 위젯 안에서 Google 계정으로 한 번 로그인합니다. |
-| **Antigravity** | Gemini 모델 / Claude 모델 | 이 컴퓨터의 Antigravity 앱 로그인을 그대로 사용합니다. Antigravity가 꺼져 있으면 마지막으로 확인한 값을 보여 줍니다. |
+| **Antigravity** | Gemini 모델, Claude 모델 각각 5시간·주간 | 이 컴퓨터의 Antigravity 앱 로그인을 그대로 사용합니다. Antigravity가 꺼져 있으면 마지막으로 확인한 값을 보여 줍니다. |
 | **Grok** | 주간 사용량 | 위젯 안에서 grok.com에 로그인합니다. 아직 실제 계정으로 확인하지 못한 기능입니다. |
 
 한 서비스에 계정을 여러 개 추가해 함께 볼 수도 있습니다(Antigravity 제외).
@@ -134,7 +134,7 @@ A desktop widget for Windows, macOS and Linux that shows how much of your AI sub
 | **Codex (ChatGPT)** | 5-hour, weekly | Uses the Codex app's login on this computer. Extra accounts sign in to chatgpt.com. |
 | **Claude** | 5-hour, weekly (incl. per-model weekly) | Sign in to claude.ai once, inside the widget. |
 | **Gemini** | 5-hour, weekly | Sign in with your Google account once, inside the widget. |
-| **Antigravity** | Gemini models / Claude models | Uses the Antigravity app's login on this computer; while Antigravity is closed, the last values seen are shown. |
+| **Antigravity** | 5-hour and weekly, for Gemini models and for Claude models | Uses the Antigravity app's login on this computer; while Antigravity is closed, the last values seen are shown. |
 | **Grok** | Weekly usage | Sign in to grok.com inside the widget. Not yet tested with a real account. |
 
 You can add several accounts of the same service (except Antigravity).

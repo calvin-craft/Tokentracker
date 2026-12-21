@@ -1,4 +1,5 @@
-//! Antigravity plan usage: its Gemini models and its Claude models.
+//! Antigravity plan usage: the 5-hour and weekly limits that its Gemini models
+//! share, and those its Claude models share.
 //!
 //! While Antigravity runs, its language server listens on a local port and
 //! writes how to reach it to `~/.gemini/antigravity/daemon/*.json`. We ask
@@ -237,6 +238,69 @@ fn parse(json: &Value) -> Quota {
     Quota::Ok(windows)
 }
 
+/// Rows from the quota summary (`RetrieveUserQuotaSummary`): for each group
+/// of models, Gemini and Claude, the 5-hour and the weekly limit its models
+/// share. Only this answer tells the two limits apart; the per-model quotas
+/// show whichever applies.
+fn summary_windows(json: &Value) -> Vec<LimitWindow> {
+    let Some(groups) = json.pointer("/response/groups").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for group in groups {
+        let title = group
+            .get("displayName")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_lowercase();
+        let (key, name) = if title.contains("gemini") {
+            ("gemini", "Gemini")
+        } else if title.contains("claude") {
+            ("claude", "Claude")
+        } else {
+            continue;
+        };
+        let buckets = group
+            .get("buckets")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let mut rows: Vec<(u8, LimitWindow)> = buckets
+            .iter()
+            .filter_map(|bucket| {
+                let window = bucket.get("window")?.as_str()?;
+                let (order, label, period) = match window {
+                    "5h" => (0, t("5시간", "5-hour"), 18_000),
+                    "weekly" => (1, t("주간", "Weekly"), 604_800),
+                    _ => return None,
+                };
+                // A fraction of zero is left out of the response entirely.
+                let remaining = bucket
+                    .get("remainingFraction")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                Some((
+                    order,
+                    LimitWindow {
+                        key: format!("agy:{key}:{window}"),
+                        label: label.into(),
+                        used_percent: (1.0 - remaining.clamp(0.0, 1.0)) * 100.0,
+                        resets_at: bucket
+                            .get("resetTime")
+                            .and_then(Value::as_str)
+                            .and_then(parse_utc),
+                        period_seconds: Some(period),
+                        group: Some(name.into()),
+                    },
+                ))
+            })
+            .collect();
+        rows.sort_by_key(|(order, _)| *order);
+        out.extend(rows.into_iter().map(|(_, w)| w));
+    }
+    out
+}
+
 /// Families from the full model list (`GetAvailableModels`). Unlike the user
 /// status, it has the Gemini models even on a server we started ourselves.
 /// Google's models count as "Gemini", Anthropic's as "Claude".
@@ -302,7 +366,14 @@ async fn ask(port: u16, token: &str) -> Option<Quota> {
     if let Some(name) = account_name(&status) {
         *last_account().lock().unwrap() = Some(name);
     }
-    // The full model list, where it is to be had, also covers Gemini.
+    // Both limits of each group of models, where the server has them.
+    if let Some(Ok(summary)) = call(port, token, "RetrieveUserQuotaSummary").await {
+        let rows = summary_windows(&summary);
+        if !rows.is_empty() {
+            return Some(Quota::Ok(rows));
+        }
+    }
+    // Else the full model list, where it is to be had, also covers Gemini.
     if let Some(Ok(all)) = call(port, token, "GetAvailableModels").await {
         let rows = windows(available_families(&all));
         if !rows.is_empty() {
@@ -801,5 +872,40 @@ mod tests {
         let status = json!({ "userStatus": { "name": "Kim", "email": "" } });
         assert_eq!(account_name(&status).as_deref(), Some("Kim"));
         assert_eq!(account_name(&json!({ "userStatus": {} })), None);
+    }
+
+    #[test]
+    fn reads_the_quota_summary() {
+        let summary = json!({ "response": { "groups": [
+            { "displayName": "Gemini Models", "buckets": [
+                { "bucketId": "gemini-weekly", "window": "weekly",
+                  "remainingFraction": 0.28077745, "resetTime": "2026-12-22T06:45:54Z" },
+                { "bucketId": "gemini-5h", "window": "5h",
+                  "remainingFraction": 0.8535457, "resetTime": "2026-12-21T11:24:21Z" } ] },
+            { "displayName": "Claude and GPT models", "buckets": [
+                { "bucketId": "3p-weekly", "window": "weekly",
+                  "remainingFraction": 0, "resetTime": "2026-12-22T08:48:33Z" },
+                { "bucketId": "3p-5h", "window": "5h", "remainingFraction": 1, "disabled": true } ] },
+            { "displayName": "Something else", "buckets": [
+                { "window": "5h", "remainingFraction": 0.5 } ] }
+        ] } });
+        let rows = summary_windows(&summary);
+        let seen: Vec<(&str, &str, i64)> = rows
+            .iter()
+            .map(|w| (w.group.as_deref().unwrap(), w.key.as_str(), w.used_percent.round() as i64))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("Gemini", "agy:gemini:5h", 15),
+                ("Gemini", "agy:gemini:weekly", 72),
+                ("Claude", "agy:claude:5h", 0),
+                ("Claude", "agy:claude:weekly", 100),
+            ]
+        );
+        assert_eq!(rows[0].period_seconds, Some(18_000));
+        assert_eq!(rows[3].resets_at, parse_utc("2026-12-22T08:48:33Z"));
+        assert_eq!(rows[2].resets_at, None);
+        assert!(summary_windows(&json!({})).is_empty());
     }
 }

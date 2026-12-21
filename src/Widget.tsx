@@ -147,7 +147,7 @@ function CompactRow({ p, billing, now, t }: RowProps) {
           </span>
         )}
         <CompactBars windows={own} now={now} t={t} />
-        {own.length === 0 && (
+        {own.length === 0 && p.state !== "ok" && (
           <span className="compact-state">
             {p.state === "needs_login" ? (
               signsInHere(p) ? (
