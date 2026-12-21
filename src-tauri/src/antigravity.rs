@@ -1,4 +1,4 @@
-//! Antigravity plan usage: its Gemini models and all the others ("Others").
+//! Antigravity plan usage: its Gemini models and its Claude models.
 //!
 //! While Antigravity runs, its language server listens on a local port and
 //! writes how to reach it to `~/.gemini/antigravity/daemon/*.json`. We ask
@@ -195,20 +195,19 @@ fn families(models: &[Value]) -> Vec<Family> {
     out
 }
 
-/// Two rows: Google's own models ("Gemini") and everything else ("Others":
-/// Claude, GPT-OSS, …, which share one quota). Each row shows the most used
-/// family of its set.
+/// Two rows: Google's own models ("Gemini") and Anthropic's ("Claude"). Each
+/// row shows the most used family of its set.
 fn windows(families: Vec<Family>) -> Vec<LimitWindow> {
-    fn most<'a>(set: impl Iterator<Item = &'a Family>) -> Option<&'a Family> {
-        set.max_by(|a, b| a.used_percent.total_cmp(&b.used_percent))
-    }
-    let is_gemini = |f: &&Family| f.vendor.eq_ignore_ascii_case("gemini");
-    let gemini = most(families.iter().filter(is_gemini));
-    let others = most(families.iter().filter(|f| !is_gemini(f)));
-    [(gemini, "gemini", "Gemini"), (others, "others", "Others")]
+    let most = |vendor: &str| {
+        families
+            .iter()
+            .filter(|f| f.vendor.eq_ignore_ascii_case(vendor))
+            .max_by(|a, b| a.used_percent.total_cmp(&b.used_percent))
+    };
+    [("gemini", "Gemini"), ("claude", "Claude")]
         .into_iter()
-        .filter_map(|(family, key, label)| {
-            let family = family?;
+        .filter_map(|(key, label)| {
+            let family = most(key)?;
             Some(LimitWindow {
                 key: format!("agy:{key}"),
                 label: label.into(),
@@ -240,7 +239,7 @@ fn parse(json: &Value) -> Quota {
 
 /// Families from the full model list (`GetAvailableModels`). Unlike the user
 /// status, it has the Gemini models even on a server we started ourselves.
-/// Google's models count as "Gemini", all others as one other vendor.
+/// Google's models count as "Gemini", Anthropic's as "Claude".
 fn available_families(json: &Value) -> Vec<Family> {
     let Some(models) = json.pointer("/response/models").and_then(Value::as_object) else {
         return Vec::new();
@@ -256,9 +255,13 @@ fn available_families(json: &Value) -> Vec<Family> {
             let resets_at = quota.get("resetTime").and_then(Value::as_str).and_then(parse_utc)?;
             // A fraction of zero is left out of the response entirely.
             let remaining = quota.get("remainingFraction").and_then(Value::as_f64).unwrap_or(0.0);
-            let google = m.get("modelProvider").and_then(Value::as_str) == Some("MODEL_PROVIDER_GOOGLE");
+            let vendor = match m.get("modelProvider").and_then(Value::as_str) {
+                Some("MODEL_PROVIDER_GOOGLE") => "Gemini",
+                Some("MODEL_PROVIDER_ANTHROPIC") => "Claude",
+                _ => "Other",
+            };
             Some(Family {
-                vendor: if google { "Gemini" } else { "Other" }.into(),
+                vendor: vendor.into(),
                 name: name.clone(),
                 used_percent: (1.0 - remaining.clamp(0.0, 1.0)) * 100.0,
                 resets_at: Some(resets_at),
@@ -723,7 +726,7 @@ mod tests {
             .map(|w| (w.label.as_str(), w.used_percent.round() as i64))
             .collect();
         // Opus has no fraction left: it is used up.
-        assert_eq!(seen, [("Gemini", 40), ("Others", 100)]);
+        assert_eq!(seen, [("Gemini", 40), ("Claude", 100)]);
     }
 
     #[test]
@@ -764,9 +767,9 @@ mod tests {
             .iter()
             .map(|w| (w.label.as_str(), w.used_percent.round() as i64))
             .collect();
-        assert_eq!(seen, [("Gemini", 25), ("Others", 100)]);
+        assert_eq!(seen, [("Gemini", 25), ("Claude", 100)]);
         assert_eq!(rows[0].key, "agy:gemini");
-        assert_eq!(rows[1].key, "agy:others");
+        assert_eq!(rows[1].key, "agy:claude");
         assert_eq!(rows[0].resets_at, Some(1_794_997_283));
     }
 }
