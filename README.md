@@ -75,7 +75,7 @@ Windows, macOS, Linux에서 동작합니다.
 
 - 로그인은 각 서비스의 공식 로그인 화면에서 직접 합니다. TokenTracker는 비밀번호를 받거나 저장하지 않습니다.
 - 사용량은 각 서비스에 로그인된 세션으로 그 서비스에만 요청합니다. 다른 서버로 보내는 데이터는 없습니다.
-- 위젯이 가져오는 것은 사용률, 리셋 시각, 요금제 이름뿐입니다. 이름, 이메일 같은 계정 정보는 읽어 오지 않습니다.
+- 위젯이 가져오는 것은 사용률, 리셋 시각, 요금제 이름, 그리고 계정 이메일(또는 아이디)뿐입니다. 이메일은 별명을 정하지 않은 계정의 이름으로 보여 주며, 이 PC의 설정 파일에만 저장됩니다.
 - Codex와 Antigravity의 로그인 정보는 각 앱이 가진 것을 읽기만 하고, 복사하거나 따로 저장하지 않습니다. Antigravity가 꺼져 있을 때는 마지막으로 확인한 값을 보여 줍니다. 설정에서 "Antigravity가 꺼져 있을 때도 확인"을 켠 경우에만, Antigravity에 들어 있는 서버 프로그램을 몇 초간 실행해 한도를 물어본 뒤 종료합니다.
 - Grok은 대시보드 페이지가 스스로 불러오는 사용량 데이터와 화면의 글자만 읽고, grok.com에 따로 요청을 보내지 않습니다.
 - 앱 데이터는 모두 사용자 폴더에 저장되며, 설정에서 계정을 삭제하면 그 계정의 로그인 정보도 지워집니다.
@@ -172,7 +172,7 @@ Download the file for your OS from [Releases](https://github.com/calvin-craft/To
 
 - You sign in on each service's own sign-in page. TokenTracker never sees or stores passwords.
 - Usage is requested only from each service itself, with your signed-in session. Nothing is sent anywhere else.
-- Only percentages, reset times and the plan name are read — no names or e-mail addresses.
+- Only percentages, reset times, the plan name and the account's e-mail address (or user name) are read. The address names an account that has no nickname, and is kept only in the settings file on this PC.
 - The Codex and Antigravity logins are read from those apps, never copied. While Antigravity is closed, the last values seen are shown. Only if you turn on "Check Antigravity while it is closed" in the settings is its own language server started for a few seconds to ask for the quota, then stopped.
 - For Grok, only the usage data the dashboard loads by itself and the text on the page are read; no requests of our own are sent to grok.com.
 - App data lives in your user folder; removing an account deletes its session.

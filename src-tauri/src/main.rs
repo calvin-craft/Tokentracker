@@ -80,6 +80,7 @@ pub type Shared = Arc<AppState>;
 
 /// Store an account's new status, tell the UI, and raise alerts.
 pub fn publish(app: &AppHandle, mut status: ProviderStatus) {
+    remember_account_name(app, &mut status);
     let state = app.state::<Shared>();
     let snapshot = {
         let mut snap = state.snapshot.lock().unwrap();
@@ -101,6 +102,34 @@ pub fn publish(app: &AppHandle, mut status: ProviderStatus) {
     let _ = app.emit("snapshot", &snapshot);
     if status.state == STATE_OK {
         check_alerts(app, &state, &status);
+    }
+}
+
+/// Keep the account name a service reported, so that an account without a
+/// nickname is shown by it, also after a restart. The label follows the
+/// current settings, which may have changed while the refresh ran.
+fn remember_account_name(app: &AppHandle, status: &mut ProviderStatus) {
+    let state = app.state::<Shared>();
+    let changed = {
+        let mut settings = state.settings.lock().unwrap();
+        let Some(account) = settings.accounts.iter_mut().find(|a| a.id == status.id) else {
+            return;
+        };
+        let new_name = status
+            .account_name
+            .clone()
+            .filter(|name| account.account_name.as_ref() != Some(name));
+        let changed = new_name.is_some();
+        if changed {
+            account.account_name = new_name;
+        }
+        status.label = account.shown_label();
+        status.account_name = account.account_name.clone();
+        changed.then(|| settings.clone())
+    };
+    if let Some(settings) = changed {
+        settings::save(app, &settings);
+        let _ = app.emit("settings", &settings);
     }
 }
 
@@ -204,7 +233,8 @@ fn sync_snapshot(app: &AppHandle, state: &AppState, accounts: &[Account]) {
             .iter()
             .map(|account| match known.remove(&account.id) {
                 Some(mut status) => {
-                    status.label = account.label.clone();
+                    status.label = account.shown_label();
+                    status.account_name = account.account_name.clone();
                     status
                 }
                 None => ProviderStatus::new(account),
@@ -546,6 +576,15 @@ fn set_settings(
     settings: Settings,
 ) -> Result<(), String> {
     guard(&window)?;
+    let mut settings = settings;
+    // Account names come from the services, not from the settings window,
+    // whose copy may be older than the last refresh.
+    {
+        let current = state.settings.lock().unwrap();
+        for account in &mut settings.accounts {
+            account.account_name = current.account(&account.id).and_then(|a| a.account_name.clone());
+        }
+    }
     let new = settings.sanitized();
     let old = std::mem::replace(&mut *state.settings.lock().unwrap(), new.clone());
 
@@ -740,8 +779,13 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // Launching the app again brings the running widget forward, or
-            // opens the settings when started with `--settings`.
-            if args.iter().any(|a| a == "--settings") {
+            // opens the settings when started with `--settings`. `--quit` ends
+            // the running app the way the tray's "Quit" does, so that its
+            // logins are written to disk before an update replaces it.
+            if args.iter().any(|a| a == "--quit") {
+                app.state::<Shared>().exiting.store(true, Ordering::Relaxed);
+                app.exit(0);
+            } else if args.iter().any(|a| a == "--settings") {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move { show_settings(&app) });
             } else {

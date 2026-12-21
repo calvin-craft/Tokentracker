@@ -39,6 +39,8 @@ pub enum Outcome {
     Ok {
         plan: Option<String>,
         windows: Vec<LimitWindow>,
+        /// The account's own name (e-mail address or user name), if seen.
+        account: Option<String>,
     },
 }
 
@@ -98,7 +100,7 @@ fn to_status(account: &Account, spec: &Spec, outcome: Outcome) -> ProviderStatus
     match outcome {
         Outcome::NeedsLogin => status.needs_login(needs_login_text(spec)),
         Outcome::Error(message) => status.error(message),
-        Outcome::Ok { plan, windows } => status.ok(plan, windows),
+        Outcome::Ok { plan, windows, account } => status.ok(plan, windows).with_account(account),
     }
 }
 

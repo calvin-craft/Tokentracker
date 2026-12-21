@@ -299,6 +299,9 @@ async fn ask(port: u16, token: &str) -> Option<Quota> {
     if matches!(quota, Quota::NeedsLogin) {
         return Some(quota);
     }
+    if let Some(name) = account_name(&status) {
+        *last_account().lock().unwrap() = Some(name);
+    }
     // The full model list, where it is to be had, also covers Gemini.
     if let Some(Ok(all)) = call(port, token, "GetAvailableModels").await {
         let rows = windows(available_families(&all));
@@ -309,7 +312,23 @@ async fn ask(port: u16, token: &str) -> Option<Quota> {
     Some(quota)
 }
 
-/// The account's status for the widget.
+/// The signed-in Google account's address (or else its name) in the user
+/// status.
+fn account_name(json: &Value) -> Option<String> {
+    let user = json.get("userStatus")?;
+    ["email", "name"]
+        .iter()
+        .filter_map(|key| user.get(key).and_then(Value::as_str))
+        .find(|s| !s.trim().is_empty())
+        .map(str::to_string)
+}
+
+/// The account name any server last reported.
+fn last_account() -> &'static Mutex<Option<String>> {
+    static LAST: Mutex<Option<String>> = Mutex::new(None);
+    &LAST
+}
+
 /// The last quota any server reported, and when (epoch seconds).
 fn last_seen() -> &'static Mutex<Option<(i64, Vec<LimitWindow>)>> {
     static LAST: Mutex<Option<(i64, Vec<LimitWindow>)>> = Mutex::new(None);
@@ -339,8 +358,10 @@ fn aged(windows: Vec<LimitWindow>, now: i64) -> Vec<LimitWindow> {
 
 /// `launch`: the user allowed starting Antigravity's server while it is closed.
 pub async fn status(account: &Account, fresh: bool, launch: bool) -> ProviderStatus {
-    let status = ProviderStatus::new(account);
-    match fetch(fresh, launch).await {
+    let quota = fetch(fresh, launch).await;
+    let name = last_account().lock().unwrap().clone();
+    let status = ProviderStatus::new(account).with_account(name);
+    match quota {
         Quota::Ok(windows) => {
             *last_seen().lock().unwrap() = Some((now_secs(), windows.clone()));
             status.ok(None, windows)
@@ -771,5 +792,14 @@ mod tests {
         assert_eq!(rows[0].key, "agy:gemini");
         assert_eq!(rows[1].key, "agy:claude");
         assert_eq!(rows[0].resets_at, Some(1_794_997_283));
+    }
+
+    #[test]
+    fn names_the_account() {
+        let status = json!({ "userStatus": { "name": "Kim", "email": "kim@example.com" } });
+        assert_eq!(account_name(&status).as_deref(), Some("kim@example.com"));
+        let status = json!({ "userStatus": { "name": "Kim", "email": "" } });
+        assert_eq!(account_name(&status).as_deref(), Some("Kim"));
+        assert_eq!(account_name(&json!({ "userStatus": {} })), None);
     }
 }

@@ -26,8 +26,9 @@ pub static SPEC: Spec = Spec {
     parse,
 };
 
-/// Sends back only plan capabilities and usage percentages — no account names
-/// or e-mail addresses.
+/// Sends back plan capabilities, usage percentages and the account's e-mail
+/// address, which stands in for a nickname. A personal organization is named
+/// after that address; only when it is not does this ask for the account.
 const FETCH_SCRIPT: &str = r#"
 (async () => {
   const out = {};
@@ -67,6 +68,17 @@ const FETCH_SCRIPT: &str = r#"
               usedPercent: v.utilization,
               resetsAt: v.resets_at ? Math.floor(Date.parse(v.resets_at) / 1000) : null,
             }));
+          const named = typeof org.name === 'string' && org.name.match(/^(\S+@\S+?)['\u2019]s organi[sz]ation$/i);
+          if (named) {
+            out.account = named[1];
+          } else {
+            try {
+              const a = await get('/api/account');
+              const account = a.ok ? await a.json() : null;
+              const email = account && (account.email_address || (account.account && account.account.email_address));
+              if (typeof email === 'string') out.account = email;
+            } catch (e) {}
+          }
         }
       }
     }
@@ -85,6 +97,7 @@ struct Report {
     capabilities: Vec<String>,
     tier: Option<String>,
     windows: Vec<RawWindow>,
+    account: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -174,5 +187,6 @@ fn parse(url: &Url) -> Outcome {
     Outcome::Ok {
         plan: plan_label(&report.capabilities, report.tier.as_deref()),
         windows: windows.into_iter().map(|(_, w)| w).collect(),
+        account: report.account,
     }
 }

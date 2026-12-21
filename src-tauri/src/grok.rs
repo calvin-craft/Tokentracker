@@ -89,8 +89,8 @@ const WATCH_SCRIPT: &str = r#"
 })();
 "#;
 
-/// Runs in the dashboard. Reports only percentages, reset times and short
-/// row labels — nothing that identifies the account.
+/// Runs in the dashboard. Reports percentages, reset times, short row labels
+/// and the account's e-mail address if the page shows one.
 const READ_SCRIPT: &str = r#"
 (async () => {
   const out = {};
@@ -194,6 +194,20 @@ const READ_SCRIPT: &str = r#"
     });
   };
 
+  // The user's own address, from the account menu or the page text; xAI's
+  // own addresses (support and the like) are not it.
+  const accountName = () => {
+    const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+    const theirs = (e) => !/@(?:[\w-]+\.)*(?:x\.ai|grok\.com|x\.com)$/i.test(e);
+    const labels = Array.from(document.querySelectorAll('[aria-label],[title]'))
+      .map((el) => (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || ''));
+    for (const text of [...labels, document.body ? document.body.innerText : '']) {
+      const found = (text.match(EMAIL) || []).find(theirs);
+      if (found) return found;
+    }
+    return null;
+  };
+
   const signedOut = () =>
     location.host !== 'grok.com' ||
     Array.from(document.querySelectorAll('a[href]')).some((a) => /accounts\.x\.ai\/sign-in/.test(a.href));
@@ -219,6 +233,7 @@ const READ_SCRIPT: &str = r#"
       if (waited > 25000) { out.error = 'no-data'; break; }
       await sleep(500);
     }
+    if (out.windows) out.account = accountName();
   } catch (e) {
     out.error = 'script';
   }
@@ -232,6 +247,7 @@ struct Report {
     needs_login: bool,
     error: Option<String>,
     windows: Vec<RawWindow>,
+    account: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -294,5 +310,6 @@ fn parse(url: &Url) -> Outcome {
             .enumerate()
             .map(|(i, w)| to_window(i, w))
             .collect(),
+        account: report.account,
     }
 }

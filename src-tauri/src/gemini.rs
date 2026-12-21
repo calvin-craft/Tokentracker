@@ -33,8 +33,8 @@ pub static SPEC: Spec = Spec {
     parse,
 };
 
-/// Runs in the usage page. Reports only row labels, percentages and reset
-/// times — nothing that identifies the account.
+/// Runs in the usage page. Reports row labels, percentages, reset times and
+/// the e-mail address on Google's account button.
 const READ_SCRIPT: &str = r#"
 (async () => {
   if (window.__ttReading) return;
@@ -81,6 +81,15 @@ const READ_SCRIPT: &str = r#"
         };
       });
 
+  // Google's account button is labelled "Google Account: Name (address)".
+  const accountName = () => {
+    for (const el of document.querySelectorAll('[aria-label]')) {
+      const m = (el.getAttribute('aria-label') || '').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/);
+      if (m) return m[0];
+    }
+    return null;
+  };
+
   const signedOut = () =>
     Array.from(document.querySelectorAll('a')).some(
       (a) => /accounts\.google\.com\/(ServiceLogin|v3\/signin|signin)/.test(a.href) ||
@@ -91,7 +100,7 @@ const READ_SCRIPT: &str = r#"
     const started = Date.now();
     for (;;) {
       const rows = readRows();
-      if (rows.length) { out.windows = rows; break; }
+      if (rows.length) { out.windows = rows; out.account = accountName(); break; }
       const waited = Date.now() - started;
       if (waited > 3000 && signedOut()) { out.needsLogin = true; break; }
       if (waited > 25000) { out.error = 'no-data'; break; }
@@ -110,6 +119,7 @@ struct Report {
     needs_login: bool,
     error: Option<String>,
     windows: Vec<RawWindow>,
+    account: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -171,5 +181,6 @@ fn parse(url: &Url) -> Outcome {
     Outcome::Ok {
         plan: None,
         windows,
+        account: report.account,
     }
 }

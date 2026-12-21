@@ -150,7 +150,8 @@ function AccountRow({
             className="label-input"
             value={label}
             maxLength={16}
-            placeholder={t("별명", "Nickname")}
+            placeholder={account.accountName || status?.accountName || t("별명", "Nickname")}
+            title={account.accountName || status?.accountName || undefined}
             aria-label={`${title} ${t("별명", "nickname")}`}
             onChange={(e) => setLabel(e.target.value)}
             onBlur={commitLabel}
@@ -267,11 +268,11 @@ export function SettingsView() {
     update({ accounts: list });
   };
   const addAccount = async (provider: ProviderKind) => {
-    const account = newAccount(provider, settings.accounts, t);
+    const account = newAccount(provider, settings.accounts);
     const added = [account];
     // One Google sign-in serves both: Gemini here, Antigravity in its app.
     if (provider === "gemini" && canAdd("antigravity", settings.accounts)) {
-      added.push(newAccount("antigravity", settings.accounts, t));
+      added.push(newAccount("antigravity", settings.accounts));
     }
     await update({ accounts: [...settings.accounts, ...added] });
     if (signsInHere(account)) await api.login(account.id);

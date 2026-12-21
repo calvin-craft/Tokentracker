@@ -26,6 +26,8 @@ export interface Account {
   shown: boolean;
   /** Day of the month the plan is billed on (1–31), set by the user. */
   billingDay: number | null;
+  /** The account's own name (e-mail or user name) as the service reported it. */
+  accountName?: string | null;
 }
 
 export interface LimitWindow {
@@ -46,7 +48,10 @@ export interface ProviderStatus {
   id: string;
   provider: ProviderKind;
   name: string;
+  /** The nickname, or else the account's own name; possibly empty. */
   label: string;
+  /** The account's own name (e-mail or user name), when known. */
+  accountName: string | null;
   state: ProviderState;
   plan: string | null;
   windows: LimitWindow[];
@@ -103,15 +108,15 @@ export const canAdd = (provider: ProviderKind, existing: Account[]) =>
   provider !== "antigravity" || !existing.some((a) => a.id === "antigravity");
 
 /** The built-in account of the provider if it was removed, else a further one. */
-export function newAccount(provider: ProviderKind, existing: Account[], t: T): Account {
-  const count = existing.filter((a) => a.provider === provider).length;
+export function newAccount(provider: ProviderKind, existing: Account[]): Account {
   if (!existing.some((a) => a.id === provider)) {
     return { id: provider, provider, label: "", shown: true, billingDay: null };
   }
+  // Without a nickname the account is shown by its own name once signed in.
   return {
     id: `${provider}-${Date.now().toString(36)}`,
     provider,
-    label: `${t("계정", "Account")} ${count + 1}`,
+    label: "",
     shown: true,
     billingDay: null,
   };

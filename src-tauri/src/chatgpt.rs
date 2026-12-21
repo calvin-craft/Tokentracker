@@ -25,8 +25,8 @@ pub static SPEC: Spec = Spec {
     parse,
 };
 
-/// The session token is used inside the page only; just plan and percentages
-/// are sent back.
+/// The session token is used inside the page only; just plan, percentages and
+/// the account's e-mail address are sent back.
 const FETCH_SCRIPT: &str = r#"
 (async () => {
   const out = {};
@@ -55,6 +55,8 @@ const FETCH_SCRIPT: &str = r#"
         const usage = await u.json();
         const limit = usage.rate_limit || {};
         out.plan = typeof usage.plan_type === 'string' ? usage.plan_type : null;
+        const user = session.user || {};
+        out.account = typeof user.email === 'string' ? user.email : null;
         out.windows = [
           ['primary', limit.primary_window],
           ['secondary', limit.secondary_window],
@@ -82,6 +84,7 @@ struct Report {
     error: Option<String>,
     plan: Option<String>,
     windows: Vec<RawWindow>,
+    account: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -117,5 +120,6 @@ fn parse(url: &Url) -> Outcome {
             .into_iter()
             .map(|w| codex::limit_window(&w.key, w.used_percent, w.window_seconds, w.resets_at))
             .collect(),
+        account: report.account,
     }
 }

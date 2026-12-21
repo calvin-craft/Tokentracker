@@ -33,8 +33,11 @@ pub struct ProviderStatus {
     pub provider: String,
     /// Display name of the provider.
     pub name: String,
-    /// The user's nickname for this account, possibly empty.
+    /// The user's nickname for this account, or else the account's own name;
+    /// possibly empty.
     pub label: String,
+    /// The account's own name (e-mail address or user name), when known.
+    pub account_name: Option<String>,
     pub state: String,
     pub plan: Option<String>,
     pub windows: Vec<LimitWindow>,
@@ -51,7 +54,8 @@ impl ProviderStatus {
             id: account.id.clone(),
             provider: account.provider.clone(),
             name: account.provider_name().into(),
-            label: account.label.clone(),
+            label: account.shown_label(),
+            account_name: account.account_name.clone(),
             state: STATE_LOADING.into(),
             plan: None,
             windows: Vec::new(),
@@ -70,6 +74,14 @@ impl ProviderStatus {
     pub fn error(mut self, message: impl Into<String>) -> Self {
         self.state = STATE_ERROR.into();
         self.message = Some(message.into());
+        self
+    }
+
+    /// The account's own name as the service just reported it.
+    pub fn with_account(mut self, name: Option<String>) -> Self {
+        if let Some(name) = name.as_deref().and_then(crate::settings::clean_account_name) {
+            self.account_name = Some(name);
+        }
         self
     }
 

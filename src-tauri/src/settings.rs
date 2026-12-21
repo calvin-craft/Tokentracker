@@ -10,6 +10,7 @@ const DEFAULT_PROVIDERS: [&str; 4] = ["codex", "claude", "gemini", "antigravity"
 const VERSION: u32 = 3;
 const MAX_ACCOUNTS: usize = 12;
 const MAX_LABEL_CHARS: usize = 16;
+const MAX_ACCOUNT_NAME_CHARS: usize = 64;
 /// Usage moves slowly, and every refresh is a request to the provider made
 /// with the user's login: ask no more often than this.
 pub const MIN_REFRESH_MINUTES: u32 = 3;
@@ -35,6 +36,10 @@ pub struct Account {
     /// Day of the month the plan is billed on (1–31), set by the user.
     #[serde(default)]
     pub billing_day: Option<u8>,
+    /// The account's own name (e-mail address or user name) as the service
+    /// last reported it. Shown wherever the user has given no nickname.
+    #[serde(default)]
+    pub account_name: Option<String>,
 }
 
 fn yes() -> bool {
@@ -49,6 +54,7 @@ impl Account {
             label: String::new(),
             shown,
             billing_day: None,
+            account_name: None,
         }
     }
 
@@ -73,12 +79,22 @@ impl Account {
         }
     }
 
+    /// The nickname, or else the account's own name, or else nothing.
+    pub fn shown_label(&self) -> String {
+        if self.label.is_empty() {
+            self.account_name.clone().unwrap_or_default()
+        } else {
+            self.label.clone()
+        }
+    }
+
     /// Name for messages: "Claude" or "Claude (Work)".
     pub fn display_name(&self) -> String {
-        if self.label.is_empty() {
+        let label = self.shown_label();
+        if label.is_empty() {
             self.provider_name().to_string()
         } else {
-            format!("{} ({})", self.provider_name(), self.label)
+            format!("{} ({label})", self.provider_name())
         }
     }
 
@@ -177,6 +193,7 @@ impl Settings {
         for account in &mut self.accounts {
             account.label = account.label.trim().chars().take(MAX_LABEL_CHARS).collect();
             account.billing_day = account.billing_day.filter(|d| (1..=31).contains(d));
+            account.account_name = account.account_name.take().and_then(|n| clean_account_name(&n));
         }
         self.accounts.truncate(MAX_ACCOUNTS);
         self
@@ -185,6 +202,19 @@ impl Settings {
     pub fn account(&self, id: &str) -> Option<&Account> {
         self.accounts.iter().find(|a| a.id == id)
     }
+}
+
+/// An account name as a service reported it, made fit to show: trimmed, one
+/// line, not too long. `None` when nothing is left.
+pub fn clean_account_name(name: &str) -> Option<String> {
+    let name: String = name
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(MAX_ACCOUNT_NAME_CHARS)
+        .collect();
+    (!name.is_empty()).then_some(name)
 }
 
 fn path(app: &AppHandle) -> Option<PathBuf> {
